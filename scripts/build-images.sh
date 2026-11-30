@@ -12,8 +12,9 @@ for src in photos/src/*.jpg; do
   h=$(identify -format '%h' "$src")
   for size in 480 full; do
     if [ "$size" = 480 ]; then resize=(-resize '480x>'); else resize=(); fi
-    convert "$src" "${resize[@]}" -strip -interlace Plane -quality 82 "assets/img/$slug-$size.jpg"
-    convert "$src" "${resize[@]}" -strip -quality 78 "assets/img/$slug-$size.webp"
+    # ${resize[@]+...} keeps an empty array safe under `set -u` in macOS's bash 3.2.
+    convert "$src" ${resize[@]+"${resize[@]}"} -strip -interlace Plane -quality 82 "assets/img/$slug-$size.jpg"
+    convert "$src" ${resize[@]+"${resize[@]}"} -strip -quality 78 "assets/img/$slug-$size.webp"
   done
   # 160px square thumbnail for the hero rack.
   convert "$src" -resize '160x160^' -gravity center -extent 160x160 -strip -quality 70 "assets/img/$slug-thumb.webp"

@@ -56,19 +56,26 @@
   };
   breakBtn.addEventListener("click", () => {
     // Re-rack: back to the top, where the scroll handler racks the balls again.
-    if (rack.classList.contains("is-broken")) { scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" }); return; }
+    if (rack.classList.contains("is-broken")) {
+      holdUntil = 0;
+      setBroken(false);
+      scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+      return;
+    }
     setBroken(true);
     holdUntil = performance.now() + 1500; // don't let the smooth scroll's first frames re-rack it
+    setTimeout(syncRack, 1550); // then catch up with wherever the reader ended up
     const go = () => document.getElementById("pics").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
     reduceMotion ? go() : setTimeout(go, 450);
   });
   // Scrolling a third of the way past the hero breaks the rack; coming back to the top re-racks it.
   let ticking = false;
   let holdUntil = 0;
+  const syncRack = () => { if (performance.now() >= holdUntil) setBroken(scrollY > hero.offsetHeight * 0.35); };
   addEventListener("scroll", () => {
-    if (ticking || performance.now() < holdUntil) return;
+    if (ticking) return;
     ticking = true;
-    requestAnimationFrame(() => { setBroken(scrollY > hero.offsetHeight * 0.35); ticking = false; });
+    requestAnimationFrame(() => { syncRack(); ticking = false; });
   }, { passive: true });
 
   // ---------- HUD frame counter + chapter nav state ----------
@@ -91,7 +98,7 @@
     });
     hud.textContent = best ? hudFor(best) : `00/${total} · 8Ball Visuals`;
     const chapter = best?.closest(".chapter")?.id ?? (document.getElementById("book").getBoundingClientRect().top < innerHeight / 2 ? "book" : null);
-    navLinks.forEach((a) => (a.hash === `#${chapter}` ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")));
+    navLinks.forEach((a) => (a.hash === `#${chapter}` ? a.setAttribute("aria-current", "location") : a.removeAttribute("aria-current")));
   }, { threshold: [0, 0.25, 0.5, 0.75, 1] });
   frames.forEach((f) => frameObserver.observe(f));
 
@@ -112,7 +119,6 @@
   const lbImg = dialog.querySelector(".lb-img");
   const lbCap = dialog.querySelector(".lb-cap");
   let current = 0;
-  let opener = null;
   const show = (i) => {
     current = (i + frames.length) % frames.length;
     const img = frames[current].querySelector(".photo img");
@@ -121,12 +127,11 @@
     lbImg.alt = img.alt;
     lbImg.width = Number(img.getAttribute("width"));
     lbImg.height = Number(img.getAttribute("height"));
-    lbImg.style.setProperty("--native-w", `${img.getAttribute("width")}px`);
     lbCap.textContent = hudFor(frames[current]);
   };
   frames.forEach((frame, i) => {
     frame.querySelector(".photo").addEventListener("click", (e) => {
-      opener = e.currentTarget;
+      e.preventDefault(); // without JS the link opens the full-size JPEG instead
       show(i);
       dialog.showModal();
     });
@@ -138,7 +143,9 @@
     if (e.key === "ArrowRight") show(current + 1);
   });
   dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
-  dialog.addEventListener("close", () => opener?.focus());
+  // Return focus to the photo now in view, which may not be the one that opened the viewer.
+  // The browser restores focus to the opener after "close" fires, so move it on the next frame.
+  dialog.addEventListener("close", () => requestAnimationFrame(() => frames[current].querySelector(".photo").focus()));
   let touchX = null;
   dialog.addEventListener("touchstart", (e) => { touchX = e.touches[0].clientX; }, { passive: true });
   dialog.addEventListener("touchend", (e) => {
@@ -149,7 +156,7 @@
   });
 
   // ---------- Reveal on scroll (once per element) ----------
-  if (!reduceMotion && "IntersectionObserver" in window) {
+  if (!reduceMotion) {
     const targets = document.querySelectorAll(".chapter-head, .shot, .frame figcaption, .pull, .triptych-quote, .book > *");
     const revealer = new IntersectionObserver((entries) => {
       entries.forEach((e) => {

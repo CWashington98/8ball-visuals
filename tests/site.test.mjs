@@ -41,10 +41,14 @@ for (const [name, viewport] of Object.entries(VIEWPORTS)) {
   test(`${name}: renders with no errors, no sideways scroll, every image loaded and never upscaled`, async () => {
     const { page, errors, close } = await open(viewport);
     await loadAllImages(page);
-    const report = await page.evaluate(() => ({
+    const report = await page.evaluate(async () => ({
       overflow: document.documentElement.scrollWidth - innerWidth,
-      images: [...document.querySelectorAll("main img")].map((i) => ({
-        src: i.currentSrc.split("/").pop(), natural: i.naturalWidth, shown: Math.round(i.getBoundingClientRect().width), alt: i.alt,
+      // naturalWidth is scaled by the srcset density, so measure the file's real pixel width instead.
+      images: await Promise.all([...document.querySelectorAll("main img")].map(async (i) => {
+        const file = new Image();
+        file.src = i.currentSrc;
+        await file.decode().catch(() => {});
+        return { src: i.currentSrc.split("/").pop(), natural: file.naturalWidth, shown: Math.round(i.getBoundingClientRect().width), alt: i.alt };
       })),
     }));
     assert.deepEqual(errors, []);
@@ -98,6 +102,15 @@ test("desktop shows every caption beside its photo, with no 8-ball buttons", asy
   await close();
 });
 
+test("anchor links land below the sticky bar, not under it", async () => {
+  const { page, close } = await open({ width: 320, height: 640 });
+  await page.locator('.bar nav a[href="#pics"]').click();
+  await page.waitForTimeout(900);
+  const [bar, label] = await page.evaluate(() => [document.querySelector(".bar").getBoundingClientRect().bottom, document.querySelector("#pics .chapter-head .meta").getBoundingClientRect().top]);
+  assert.ok(label >= bar, `chapter label at ${label}px is under the ${bar}px bar`);
+  await close();
+});
+
 test("HUD counter follows the frame in view", async () => {
   const { page, close } = await open(VIEWPORTS.phone);
   await page.locator("#f04").scrollIntoViewIfNeeded();
@@ -126,25 +139,25 @@ test("8-ball reveals and hides the caption, by click and by keyboard", async () 
   await close();
 });
 
-test("lightbox opens at native size, steps with arrow keys, closes with Escape and returns focus", async () => {
-  const { page, close } = await open(VIEWPORTS.desktop);
-  const opener = page.locator("#f05 .photo");
-  await opener.click();
+test("lightbox never upscales, steps with arrow keys, closes with Escape and returns focus to the photo in view", async () => {
+  // A landscape frame on a wide screen: the case where a stretch-to-fit viewer would upscale.
+  const { page, close } = await open({ width: 1600, height: 1000 });
+  await page.locator("#f04 .photo").click();
   const dialog = page.locator("dialog.lightbox");
   assert.equal(await dialog.isVisible(), true);
-  assert.match(await page.locator(".lb-cap").textContent(), /^05\/12/);
+  assert.match(await page.locator(".lb-cap").textContent(), /^04\/12/);
   await page.waitForFunction(() => document.querySelector(".lb-img").complete);
   const shown = await page.locator(".lb-img").evaluate((i) => [i.getBoundingClientRect().width, i.naturalWidth]);
   assert.ok(shown[0] <= shown[1] + 1, `lightbox upscaled ${shown[1]}px to ${shown[0]}px`);
   await page.screenshot({ path: "test-results/lightbox.png" });
   await page.keyboard.press("ArrowRight");
-  assert.match(await page.locator(".lb-cap").textContent(), /^06\/12/);
+  assert.match(await page.locator(".lb-cap").textContent(), /^05\/12/);
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowLeft");
-  assert.match(await page.locator(".lb-cap").textContent(), /^04\/12/);
+  assert.match(await page.locator(".lb-cap").textContent(), /^03\/12/);
   await page.keyboard.press("Escape");
   assert.equal(await dialog.isVisible(), false);
-  assert.ok(await opener.evaluate((el) => el === document.activeElement));
+  await page.waitForFunction(() => document.activeElement === document.querySelector("#f03 .photo"), null, { timeout: 2000 });
   await close();
 });
 
@@ -162,8 +175,10 @@ test("Instagram DM is one tap away from anywhere on the page", async () => {
 test("reduced motion: no reveal hiding, rack stays put", async () => {
   const { page, close } = await open(VIEWPORTS.desktop, { reducedMotion: "reduce" });
   await page.evaluate(() => document.getElementById("f07").scrollIntoView());
+  await page.waitForTimeout(300);
   const opacity = await page.locator("#f07 .shot").evaluate((el) => getComputedStyle(el).opacity);
   assert.equal(opacity, "1");
+  assert.equal(await page.locator(".rack").evaluate((r) => r.classList.contains("is-broken")), false);
   await close();
 });
 
@@ -171,5 +186,8 @@ test("works without JavaScript: all photos and captions are in the HTML", async 
   const { page, close } = await open(VIEWPORTS.phone, { javaScriptEnabled: false });
   assert.equal(await page.locator("main .photo img").count(), 12);
   assert.equal(await page.locator("#c11").isVisible(), true);
+  assert.equal(await page.locator(".ask").first().isVisible(), false, "8-ball buttons do nothing without JS, so they must not show");
+  await page.locator("#f04 .photo").click();
+  assert.match(page.url(), /assets\/img\/roll-bounce-full\.jpg$/, "photo link should open the full-size image");
   await close();
 });
