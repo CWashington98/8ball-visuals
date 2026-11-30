@@ -50,17 +50,26 @@
   });
 
   const setBroken = (broken) => {
+    if (reduceMotion || broken === rack.classList.contains("is-broken")) return;
     rack.classList.toggle("is-broken", broken);
     breakBtn.innerHTML = broken ? 'Re-rack <span aria-hidden="true">↺</span>' : 'Break <span aria-hidden="true">→</span>';
   };
   breakBtn.addEventListener("click", () => {
-    if (rack.classList.contains("is-broken")) { setBroken(false); return; }
+    // Re-rack: back to the top, where the scroll handler racks the balls again.
+    if (rack.classList.contains("is-broken")) { scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" }); return; }
     setBroken(true);
+    holdUntil = performance.now() + 1500; // don't let the smooth scroll's first frames re-rack it
     const go = () => document.getElementById("pics").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
     reduceMotion ? go() : setTimeout(go, 450);
   });
-  // Scrolling away breaks the rack; coming back to the top re-racks it.
-  new IntersectionObserver(([entry]) => setBroken(entry.intersectionRatio < 0.55), { threshold: [0, 0.55, 1] }).observe(hero);
+  // Scrolling a third of the way past the hero breaks the rack; coming back to the top re-racks it.
+  let ticking = false;
+  let holdUntil = 0;
+  addEventListener("scroll", () => {
+    if (ticking || performance.now() < holdUntil) return;
+    ticking = true;
+    requestAnimationFrame(() => { setBroken(scrollY > hero.offsetHeight * 0.35); ticking = false; });
+  }, { passive: true });
 
   // ---------- HUD frame counter + chapter nav state ----------
   const hud = document.querySelector(".hud-frame");
@@ -110,8 +119,8 @@
     const webp = frames[current].querySelector("source").srcset.split(",").pop().trim().split(" ")[0];
     lbImg.src = webp;
     lbImg.alt = img.alt;
-    lbImg.width = img.width;
-    lbImg.height = img.height;
+    lbImg.width = Number(img.getAttribute("width"));
+    lbImg.height = Number(img.getAttribute("height"));
     lbImg.style.setProperty("--native-w", `${img.getAttribute("width")}px`);
     lbCap.textContent = hudFor(frames[current]);
   };

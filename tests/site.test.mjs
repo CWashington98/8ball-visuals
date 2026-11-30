@@ -74,6 +74,30 @@ test("rack: 12 frame links plus the 8-ball; Break scatters it and lands on chapt
   await close();
 });
 
+test("rack: stays racked through the Break scroll, re-racks at the top, and hidden balls leave the tab order", async () => {
+  const { page, close } = await open(VIEWPORTS.phone);
+  await page.getByRole("button", { name: /break/i }).click();
+  // Sample during the smooth scroll: once broken it must stay broken.
+  const states = [];
+  for (let i = 0; i < 12; i++) { states.push(await page.locator(".rack").evaluate((r) => r.classList.contains("is-broken"))); await page.waitForTimeout(100); }
+  assert.ok(states.every(Boolean), `rack re-racked mid-scroll: ${states}`);
+  await page.waitForTimeout(800);
+  assert.equal(await page.locator(".rack a").first().evaluate((a) => getComputedStyle(a).visibility), "hidden");
+  assert.match(await page.locator("[data-break]").textContent(), /Re-rack/);
+  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+  await page.waitForTimeout(1100);
+  assert.equal(await page.locator(".rack").evaluate((r) => r.classList.contains("is-broken")), false);
+  assert.equal(await page.locator(".rack a").first().evaluate((a) => getComputedStyle(a).visibility), "visible");
+  await close();
+});
+
+test("desktop shows every caption beside its photo, with no 8-ball buttons", async () => {
+  const { page, close } = await open(VIEWPORTS.desktop);
+  assert.equal(await page.locator("#c11").isVisible(), true);
+  assert.equal(await page.locator(".ask").first().isVisible(), false);
+  await close();
+});
+
 test("HUD counter follows the frame in view", async () => {
   const { page, close } = await open(VIEWPORTS.phone);
   await page.locator("#f04").scrollIntoViewIfNeeded();
@@ -92,6 +116,9 @@ test("8-ball reveals and hides the caption, by click and by keyboard", async () 
   assert.equal(await caption.isVisible(), true);
   assert.equal(await ask.getAttribute("aria-expanded"), "true");
   assert.match(await caption.textContent(), /Abdoulaye and Kandice/);
+  // The answer sits over the photo, inside its bounds.
+  const [shot, cap] = await Promise.all([page.locator("#f11 .shot").boundingBox(), caption.boundingBox()]);
+  assert.ok(cap.y >= shot.y && cap.y + cap.height <= shot.y + shot.height + 1, "caption should overlay the photo");
   await page.locator("#f11").screenshot({ path: "test-results/caption-open.png" });
   await ask.focus();
   await page.keyboard.press("Enter");

@@ -81,14 +81,14 @@ button { font: inherit; color: inherit; }
 /* ---------- Hero ---------- */
 .hero {
   max-width: var(--max); margin: 0 auto;
-  padding: clamp(40px, 8vw, 96px) var(--gutter) clamp(48px, 8vw, 120px);
+  padding: clamp(40px, 8vw, 96px) var(--gutter) clamp(32px, 4vw, 56px);
   display: grid; gap: 40px; align-items: end;
   overflow-x: clip; /* broken-rack balls fly off the edge, not into a sideways scroll */
 }
 @media (min-width: 900px) { .hero { grid-template-columns: 1.25fr 1fr; } }
 .hero-title {
   margin: 0;
-  font: 400 clamp(3.5rem, 15vw, 10.5rem)/.88 var(--display);
+  font: 400 clamp(3.5rem, 15vw, 10.5rem)/.94 var(--display);
   text-transform: uppercase;
   letter-spacing: -.005em;
 }
@@ -128,6 +128,8 @@ button { font: inherit; color: inherit; }
   transform: translate(var(--dx), var(--dy)) rotate(var(--rot));
   opacity: 0;
   pointer-events: none;
+  visibility: hidden; /* out of the tab order once it has flown off */
+  transition: transform .9s var(--ease), opacity .9s var(--ease), visibility 0s .9s;
 }
 .break {
   font: 500 12px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase;
@@ -157,7 +159,10 @@ button { font: inherit; color: inherit; }
   font: 400 clamp(4.5rem, 22vw, 15rem)/.82 var(--display);
   text-transform: uppercase;
 }
-.chapter-sub { margin: 8px 0 0; font-style: italic; font-size: clamp(1.1rem, 2.5vw, 1.5rem); color: var(--muted); }
+
+#pics { padding-top: clamp(40px, 6vw, 72px); }
+#f11 .frame-title { font-size: clamp(2.5rem, 4.5vw, 4rem); }
+.excerpt a { color: inherit; text-decoration-color: var(--cue); text-underline-offset: 3px; }
 
 /* ---------- Frames ---------- */
 .frame { margin: 0; position: relative; display: grid; gap: 16px; }
@@ -220,17 +225,24 @@ button { font: inherit; color: inherit; }
 .shot { position: relative; }
 .shot .ask { right: 12px; }
 
-/* Without JS every caption shows. With JS the 8-ball reveals it. */
-.js .frame .shot:has(.ask) ~ figcaption .caption:not(.is-open) { display: none; }
-.caption.is-open { grid-template-rows: 1fr; opacity: 1; }
-.js .frame:has(.ask) .caption.is-open { display: block; }
-.js .frame:has(.ask) .caption:not(.is-open) { height: 0; margin: 0; }
-.caption.is-open {
-  border-left: 3px solid var(--cue);
-  padding-left: 12px;
-  animation: answer .5s var(--ease);
+/* Wide screens show every caption beside its photo, so the 8-ball is only for phones.
+   On phones (with JS) the caption is hidden until the 8-ball "answers" it over the photo:
+   the figcaption dissolves into the frame grid so the caption can share the photo's cell. */
+@media (min-width: 900px) { .ask { display: none; } }
+@media (max-width: 899px) {
+  .js .frame:has(.ask) > figcaption { display: contents; }
+  .js .frame:has(.ask) > .shot,
+  .js .frame:has(.ask) .caption { grid-row: 1; grid-column: 1; }
+  .js .frame:has(.ask) .caption {
+    align-self: end; z-index: 2;
+    margin: 0 8px 8px; padding: 14px 16px;
+    background: #0B0B0Ce8; color: var(--chalk);
+    border-left: 3px solid var(--cue);
+    font-size: 16px;
+  }
+  .js .frame:has(.ask) .caption:not(.is-open) { display: none; }
+  .js .frame:has(.ask) .caption.is-open { animation: answer .5s var(--ease); }
 }
-.frame--landscape.frame--right .caption.is-open { border-left: 0; border-right: 3px solid var(--cue); padding: 0 12px 0 0; }
 @keyframes answer { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
 /* Statements (RHYMES) */
