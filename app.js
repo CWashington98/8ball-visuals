@@ -57,8 +57,7 @@
   breakBtn.addEventListener("click", () => {
     // Re-rack: back to the top, where the scroll handler racks the balls again.
     if (rack.classList.contains("is-broken")) {
-      holdUntil = 0;
-      setBroken(false);
+      holdUntil = 0; // the scroll handler re-racks once we're back near the top
       scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
       return;
     }

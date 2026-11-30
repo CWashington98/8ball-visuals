@@ -88,7 +88,7 @@ button { font: inherit; color: inherit; }
 @media (min-width: 900px) { .hero { grid-template-columns: 1.25fr 1fr; } }
 .hero-title {
   margin: 0;
-  font: 400 clamp(3.5rem, 15vw, 10.5rem)/1 var(--display);
+  font: 400 clamp(3.5rem, 15vw, 10.5rem)/1.06 var(--display);
   text-transform: uppercase;
   letter-spacing: -.005em;
 }
